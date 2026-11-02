@@ -31,6 +31,7 @@ Follow these steps before publishing a new ReelHeist release:
 5. **Visual & End-to-End Verification**
    - Run `tools/e2e-shots.js` across `tr,de,ru,ar` × all fifteen themes (`red,black-beige,beige-black,midnight,emerald,amethyst,amber,snow,rose,velvet,neon,sunset,arctic,graphite,lavender`) and verify `0` horizontal overflows.
    - Verify silent install (`ReelHeist-Setup-<version>.exe /VERYSILENT`), guided setup page (`http://127.0.0.1:47861/`), HLS download + pause/resume, and YouTube download (`tools/e2e-youtube.js`).
+   - Run `node tools/e2e-spa.js <browser.exe> <scratchProfileDir>`: a local single-page site changes the film with `history.pushState`; every check must print `ok` (no stream of the previous film, the open panel closes).
 
 6. **Publish on GitHub**
    - Create tag `v<version>` and upload `installer/Output/ReelHeist-Setup-<version>.exe` as a release asset so the in-app updater (`GET /api/update`) can discover it.

@@ -95,6 +95,33 @@ function serve() {
     let list = await sources();
     check('film a: both streams captured', list.join() === '/hls/a-frame.m3u8,/hls/a-top.m3u8', list.join());
 
+    // The overlay panel (closed shadow root) is shown by hand through DevTools: opening it with
+    // its button would load the popup, and the popup talks to the real helper.
+    await b.send('DOM.enable', {}, page);
+    const panelNode = async () => {
+      const { root } = await b.send('DOM.getDocument', { depth: -1, pierce: true }, page);
+      const find = n => {
+        const i = (n.attributes || []).indexOf('class');
+        if (n.nodeName === 'IFRAME' && i >= 0 && n.attributes[i + 1] === 'panel') return n;
+        for (const c of [...(n.children || []), ...(n.shadowRoots || [])]) {
+          const f = find(c);
+          if (f) return f;
+        }
+        return null;
+      };
+      return find(root);
+    };
+    const panelStyle = async () => {
+      const n = await panelNode();
+      if (!n) return null;
+      const { attributes } = await b.send('DOM.getAttributes', { nodeId: n.nodeId }, page);
+      const i = attributes.indexOf('style');
+      return i >= 0 ? attributes[i + 1] : '';
+    };
+    const panel = await panelNode();
+    check('overlay panel exists on film a', !!panel, 'no overlay');
+    if (panel) await b.send('DOM.setAttributeValue', { nodeId: panel.nodeId, name: 'style', value: 'display: block;' }, page);
+
     const pos = await b.evaluate(page, `(() => { const r = document.getElementById('next').getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pos }, page);
@@ -102,6 +129,9 @@ function serve() {
     await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...pos, button: 'left', clickCount: 1 }, page);
     await sleep(100);
     check('the click changed the URL without a page load', (await b.evaluate(page, 'location.pathname')) === '/film/b/', 'no pushState');
+    await sleep(400);
+    const style = await panelStyle();
+    check('the open panel of film a closed on the page change', /display:\s*none/.test(style || ''), style);
 
     await sleep(1500);
     list = await sources();
