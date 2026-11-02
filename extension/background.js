@@ -13,6 +13,7 @@ import {
   followNotifyKey,
 } from './lib/follow.js';
 import { syncDynamicRules as syncRules } from './lib/packs/dnr.js';
+import { historyNavigated, addCaptured, currentItems } from './lib/page-scope.js';
 
 const packs = createStore({ storage: chrome.storage.local, fetch: globalThis.fetch.bind(globalThis) });
 const followStore = createFollowStore(chrome.storage.local);
@@ -22,7 +23,7 @@ syncDynamicRules();
 
 const packFor = url => packs.packForUrl(url || '').catch(() => null);
 
-const tabs = new Map(); // tabId → {page, meta, sources[], subs[]}
+const tabs = new Map(); // tabId → {page, meta, sources[], subs[], url, gen} (see lib/page-scope.js)
 const reqHeaders = new Map(); // requestId → replayable headers
 const resolverTabs = new Set();
 const saveTimers = new Map();
@@ -30,7 +31,7 @@ const saveTimers = new Map();
 // ---------- tab state ----------
 
 function emptyState() {
-  return { page: null, meta: null, sources: [], subs: [] };
+  return { page: null, meta: null, sources: [], subs: [], url: '', gen: 0 };
 }
 
 async function getState(tabId) {
@@ -57,7 +58,7 @@ function resetState(tabId) {
 }
 
 function notify(tabId, st) {
-  const n = st.sources.length;
+  const n = st.sources.filter(s => (s.gen || 0) === (st.gen || 0)).length;
   chrome.action.setBadgeBackgroundColor({ tabId, color: '#3b82f6' }).catch(() => {});
   chrome.action.setBadgeText({ tabId, text: n ? String(n) : '' }).catch(() => {});
   if (n && !resolverTabs.has(tabId)) {
@@ -117,11 +118,11 @@ chrome.webRequest.onHeadersReceived.addListener(d => {
   if (!kind) return;
   const headers = reqHeaders.get(d.requestId) || {};
   if (!headers.Referer && d.initiator) headers.Referer = d.initiator + '/';
+  const doc = { documentId: d.documentId, frameId: d.frameId };
   getState(d.tabId).then(st => {
     if (kind === 'sub') {
-      if (!st.subs.some(s => s.url === d.url)) st.subs.push({ url: d.url, label: '', lang: '', headers, from: 'net' });
-    } else if (!st.sources.some(s => s.url === d.url)) {
-      st.sources.push({ url: d.url, kind, headers, time: Date.now() });
+      addCaptured(st.subs, st, { url: d.url, label: '', lang: '', headers, from: 'net' }, doc);
+    } else if (addCaptured(st.sources, st, { url: d.url, kind, headers, time: Date.now() }, doc)) {
       notify(d.tabId, st);
     }
     saveState(d.tabId);
@@ -131,6 +132,50 @@ chrome.webRequest.onHeadersReceived.addListener(d => {
 const forget = d => reqHeaders.delete(d.requestId);
 chrome.webRequest.onCompleted.addListener(forget, FILTER);
 chrome.webRequest.onErrorOccurred.addListener(forget, FILTER);
+
+// The committed top-frame URL: history changes are compared with it.
+chrome.webNavigation.onCommitted.addListener(d => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  getState(d.tabId).then(st => {
+    st.url = d.url;
+    saveState(d.tabId);
+  });
+});
+
+// Single-page sites change the film with history.pushState: no page load clears the tab.
+// A new page generation hides the streams of the previous page (lib/page-scope.js).
+chrome.webNavigation.onHistoryStateUpdated.addListener(d => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  getState(d.tabId).then(st => {
+    if (!historyNavigated(st, d.url)) return;
+    saveState(d.tabId);
+    notify(d.tabId, st);
+    // An open panel shows the previous page: the overlay closes it.
+    chrome.tabs.sendMessage(d.tabId, { type: 'page-changed' }, { frameId: 0 }).catch(() => {});
+  });
+});
+
+// Is the document still an active document of the tab? A removed player frame is gone, and a
+// page in the back/forward cache is not active. Unknown (API error): keep the item.
+async function documentAlive(tabId, documentId) {
+  try {
+    const f = await chrome.webNavigation.getFrame({ tabId, documentId });
+    return !!f && (!f.documentLifecycle || f.documentLifecycle === 'active');
+  } catch (e) {
+    return /no frame|not found|invalid/i.test(String(e?.message || e)) ? false : undefined;
+  }
+}
+
+// The streams and subtitles of the page that the tab shows now.
+async function currentCaptures(tabId, st) {
+  const ids = [...new Set([...st.sources, ...st.subs].map(x => x.documentId).filter(Boolean))];
+  const alive = new Map();
+  await Promise.all(ids.map(async id => {
+    const a = await documentAlive(tabId, id);
+    if (a !== undefined) alive.set(id, a);
+  }));
+  return { sources: currentItems(st.sources, st, alive), subs: currentItems(st.subs, st, alive) };
+}
 
 chrome.tabs.onRemoved.addListener(tabId => {
   tabs.delete(tabId);
@@ -233,14 +278,11 @@ async function handle(msg, sender) {
     case 'subs': {
       const st = await getState(tabId);
       const headers = { Referer: msg.frameUrl, Origin: originOf(msg.frameUrl) };
+      const doc = { documentId: sender.documentId, frameId: sender.frameId };
       for (const it of msg.items) {
         const old = st.subs.find(s => s.url === it.url);
-        if (old) {
-          old.label = it.label || old.label;
-          old.lang = it.lang || old.lang;
-        } else {
-          st.subs.push({ ...it, headers, from: 'page' });
-        }
+        // A subtitle the network already saw keeps its request headers; the page adds the label.
+        addCaptured(st.subs, st, old ? { url: it.url, label: it.label, lang: it.lang } : { ...it, headers, from: 'page' }, doc);
       }
       saveState(tabId);
       return { ok: true };
@@ -251,7 +293,7 @@ async function handle(msg, sender) {
         const info = await chrome.tabs.sendMessage(tabId, { type: 'page-info' }, { frameId: 0 });
         if (info) { st.page = info; st.meta = parsePage(info, await packFor(info.url)); }
       } catch { /* page without content script (chrome://…) */ }
-      return st;
+      return { ...st, ...(await currentCaptures(tabId, st)) };
     }
     case 'ui-strings': {
       // Content scripts cannot import modules: the overlay asks for its few strings here.
@@ -538,6 +580,8 @@ function setResolverTitle(tabId, n) {
   chrome.tabs.sendMessage(tabId, { type: 'set-title', title: t('resolver_title', { n }) }, { frameId: 0 }).catch(() => {});
 }
 
+const urlsKey = list => list.map(s => s.url).join(' ');
+
 // One try at a page: open it, start its player, pick the episode stream.
 // onStep(patch) reports progress; errors carry .code and .step ('page' or 'video').
 async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = {}) {
@@ -555,7 +599,7 @@ async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = 
     let firstFound = 0;
     let tries = 0;
     let best = null;
-    let picked = 0; // number of sources the last pick looked at
+    let picked = ''; // the source URLs the last pick looked at
     let opened = false; // the page answered: the search is at the 'video' step
     let shortSaid = false;
     const probes = new Map(); // probe results of this attempt, by source URL
@@ -564,12 +608,14 @@ async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = 
       await wait(2500, signal);
       if (n) setResolverTitle(tabId, n); // pages change their title; this also keeps the worker awake
       const st = await getState(tabId);
-      if (st.sources.length && !firstFound) firstFound = Date.now();
+      // Only the streams of the page shown now (a site may change pages without a load).
+      const { sources } = await currentCaptures(tabId, st);
+      if (sources.length && !firstFound) firstFound = Date.now();
       // Give the player a moment to request the master playlist and subtitles.
       if (firstFound && Date.now() - firstFound > 5000) {
-        if (st.sources.length !== picked) {
-          picked = st.sources.length;
-          best = await pick(st.sources);
+        if (urlsKey(sources) !== picked) {
+          picked = urlsKey(sources);
+          best = await pick(sources);
           signal?.throwIfAborted();
         }
         // A trailer or an ad often plays first: keep waiting for the episode itself.
@@ -580,14 +626,14 @@ async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = 
         }
       }
       let answered = false;
-      if (!st.sources.length || best?.short) {
+      if (!sources.length || best?.short) {
         // Nobody watches this tab, so nobody clicks the poster: after two gentle tries,
         // let the trigger click play overlays in the top frame as well.
         tries++;
         answered = await chrome.tabs.sendMessage(tabId, { type: 'trigger', player: pack?.player, force: tries > 2 })
           .then(() => true, () => false);
       }
-      if (!opened && (answered || st.page || st.sources.length)) {
+      if (!opened && (answered || st.page || sources.length)) {
         opened = true;
         await onStep({ step: 'video', note: 'waiting_player' });
       }
@@ -601,10 +647,11 @@ async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = 
     }
     // No content script ever answered: the page itself did not load (network error, no page).
     const step = opened || st.page ? 'video' : 'page';
-    if (!st.sources.length) {
+    const { sources, subs } = await currentCaptures(tabId, st);
+    if (!sources.length) {
       throw coded('episode_timeout', step === 'page' ? 'The page did not load (timed out)' : 'No video found (timed out)', step);
     }
-    if (!best || st.sources.length !== picked) best = await pick(st.sources);
+    if (!best || urlsKey(sources) !== picked) best = await pick(sources);
     if (!best) throw coded('episode_unreadable', 'The captured video addresses could not be read', 'video');
     if (best.short) throw coded('episode_short', 'Only a short video was found (trailer or ad)', 'video');
     return {
@@ -612,7 +659,7 @@ async function resolveAttempt(url, { signal, onStep = async () => {}, n = 0 } = 
       meta: st.page ? parsePage(st.page, await packFor(st.page.url || url)) : null,
       source: best.source,
       playlists: best.playlists,
-      subs: st.subs.map(s => ({ url: s.url, label: s.label, lang: s.lang, headers: s.headers })),
+      subs: subs.map(s => ({ url: s.url, label: s.label, lang: s.lang, headers: s.headers })),
     };
   } finally {
     await closeResolverTab(tabId);

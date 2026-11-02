@@ -196,6 +196,8 @@
       tabId = msg.tabId;
       ensureUi();
     }
+    // The site changed the page without a load: the open panel belongs to the previous film.
+    if (msg.type === 'page-changed') closePanel();
   });
 
   chrome.storage?.onChanged?.addListener(changes => {

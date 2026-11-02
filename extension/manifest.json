@@ -12,6 +12,7 @@
     "storage",
     "alarms",
     "tabs",
+    "webNavigation",
     "scripting",
     "nativeMessaging",
     "cookies",
