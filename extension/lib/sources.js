@@ -44,7 +44,10 @@ export function describe(r, { fileLabel = 'MP4 dosyası', units } = {}) {
     const max = Math.max(...p.variants.map(v => v.height || 0));
     if (max) parts.push(`${max}p`);
   }
-  if (p.type === 'file') parts.push(fileLabel);
+  if (p.type === 'file') {
+    if (p.height) parts.push(`${p.height}p`);
+    parts.push(fileLabel);
+  }
   if (p.duration) parts.push(formatDuration(p.duration, units));
   let host = '';
   try { host = new URL(r.source.url).hostname; } catch { /* ignore */ }

@@ -10,8 +10,8 @@ const { CodedError } = require('./errors');
 async function probe({ url, headers, kind, playlists }, { signal } = {}) {
   const cache = playlists || null;
   if (kind === 'file') {
-    const duration = await fileDuration(url, headers, { signal });
-    return { type: 'file', url, variants: [], audios: [], subtitles: [], duration };
+    const { duration, width, height } = await fileInfo(url, headers, { signal });
+    return { type: 'file', url, variants: [], audios: [], subtitles: [], duration, width, height };
   }
   const { text, finalUrl } = await getText(url, { headers, signal, retries: 2, cache });
   if (!/^﻿?#EXTM3U/.test(text.trimStart())) {
@@ -43,10 +43,17 @@ async function probe({ url, headers, kind, playlists }, { signal } = {}) {
 }
 
 // Duration in seconds of a remote file through ffprobe; null when unknown or on any failure.
-// The URL comes from a web page: only http(s) is opened, never a local file or another protocol.
-function fileDuration(url, headers, { signal } = {}) {
+async function fileDuration(url, headers, opts) {
+  return (await fileInfo(url, headers, opts)).duration;
+}
+
+// Duration (seconds) and picture size of a remote file through ffprobe; null fields when
+// unknown or on any failure. The URL comes from a web page: only http(s) is opened, never a
+// local file or another protocol.
+function fileInfo(url, headers, { signal } = {}) {
+  const none = { duration: null, width: null, height: null };
   const ffprobe = ffprobePath();
-  if (!ffprobe || signal?.aborted || !/^https?:\/\//i.test(String(url || ''))) return Promise.resolve(null);
+  if (!ffprobe || signal?.aborted || !/^https?:\/\//i.test(String(url || ''))) return Promise.resolve(none);
   return new Promise(resolve => {
     const p = spawn(ffprobe, fileDurationArgs(url, headers), { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
@@ -58,17 +65,19 @@ function fileDuration(url, headers, { signal } = {}) {
       signal?.removeEventListener('abort', onAbort);
       resolve(v);
     };
-    const onAbort = () => { p.kill(); done(null); };
+    const onAbort = () => { p.kill(); done(none); };
     const timer = setTimeout(onAbort, 15000);
     signal?.addEventListener('abort', onAbort, { once: true });
     p.stdout.on('data', d => (out += d));
     p.on('close', () => {
       try {
-        const d = Math.round(Number(JSON.parse(out).format?.duration));
-        done(d > 0 ? d : null);
-      } catch { done(null); }
+        const j = JSON.parse(out);
+        const d = Math.round(Number(j.format?.duration));
+        const v = (j.streams || []).find(x => x.codec_type === 'video' && x.height > 0);
+        done({ duration: d > 0 ? d : null, width: v ? v.width : null, height: v ? v.height : null });
+      } catch { done(none); }
     });
-    p.on('error', () => done(null));
+    p.on('error', () => done(none));
   });
 }
 
@@ -77,7 +86,7 @@ function fileDurationArgs(url, headers) {
   const clean = v => String(v).replace(/[\r\n]+/g, ' ').trim();
   const h = Object.entries(pickHeaders(headers)).map(([k, v]) => `${clean(k)}: ${clean(v)}\r\n`).join('');
   return ['-v', 'error', '-protocol_whitelist', 'http,https,tls,tcp,crypto', '-headers', h,
-    '-show_entries', 'format=duration', '-of', 'json', url];
+    '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', url];
 }
 
 // Highest variant whose height <= wanted; highest overall when wanted is null or nothing fits.
@@ -88,4 +97,4 @@ function pickVariant(variants, wantedHeight) {
   return sorted.find(v => v.height <= wantedHeight) || sorted[sorted.length - 1];
 }
 
-module.exports = { probe, pickVariant, fileDuration, fileDurationArgs };
+module.exports = { probe, pickVariant, fileDuration, fileInfo, fileDurationArgs };

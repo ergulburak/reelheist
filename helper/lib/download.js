@@ -5,7 +5,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { request, getText } = require('./http');
+const { request, getText, pickHeaders, HttpError } = require('./http');
 const hls = require('./hls');
 const { pickVariant } = require('./probe');
 const subs = require('./subtitles');
@@ -279,12 +279,98 @@ async function downloadHls(job, workDir, onProgress, signal, { maxConnections = 
   return { streams, extraSubs, duration: streams[0].duration, stats };
 }
 
-async function downloadFile(job, workDir, onProgress, signal) {
+// A direct file goes to disk piece by piece: progress while it runs, and the bytes already on
+// disk (pause, dropped connection) are continued with a Range request when the server allows it.
+// opts.attempts: requests before giving up; opts.idleMs: no bytes for that long is a stall;
+// opts.reportMs: least time between two progress reports.
+async function downloadFile(job, workDir, onProgress, signal, { attempts = 6, idleMs = 60000, retryDelayMs = 1500, reportMs = 500 } = {}) {
   const file = path.join(workDir, 'direct.mp4');
-  const { buf } = await request(job.source.url, { headers: job.source.headers, signal, timeoutMs: 60000, retries: 3 });
-  await fsp.writeFile(file, buf);
-  onProgress({ phase: 'downloading', percent: 100, bytes: buf.length, totalBytes: buf.length, speed: 0, eta: 0 });
-  return { streams: [{ kind: 'video', file }], extraSubs: [], duration: null, direct: true };
+  const part = `${file}.part`;
+  const started = Date.now();
+  // The part file gets its final name only when complete: an earlier run finished it.
+  const done = await fsp.stat(file).then(st => st.size, () => 0);
+  if (done) {
+    onProgress({ phase: 'downloading', percent: 100, bytes: done, totalBytes: done, speed: 0, eta: 0, connections: 0 });
+    const stats = { downloadMs: 0, bytes: done, retries: 0, maxConnections: 1, peakConnections: 0, finalConnections: 0 };
+    return { streams: [{ kind: 'video', file }], extraSubs: [], duration: null, direct: true, stats };
+  }
+  let have = await fsp.stat(part).then(st => st.size, () => 0);
+  let total = null;
+  let retries = 0;
+  let sessionBytes = 0;
+  let lastReport = 0;
+  const report = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastReport < reportMs) return;
+    lastReport = now;
+    const speed = sessionBytes / Math.max(0.001, (now - started) / 1000);
+    onProgress({
+      phase: 'downloading',
+      percent: total ? (have / total) * 100 : 0,
+      bytes: have,
+      totalBytes: total || 0,
+      speed: Math.round(speed),
+      eta: total && speed > 0 ? Math.round((total - have) / speed) : null,
+      connections: 1,
+    });
+  };
+
+  for (let attempt = 1; ; attempt++) {
+    if (signal?.aborted) throw signal.reason || new Error('aborted');
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort(signal.reason);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    let timer = null;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ctrl.abort(new Error('timeout')), idleMs);
+    };
+    let fh = null;
+    try {
+      arm();
+      const h = pickHeaders(job.source.headers);
+      if (have) h.Range = `bytes=${have}-`;
+      const res = await fetch(job.source.url, { headers: h, signal: ctrl.signal, redirect: 'follow' });
+      const whole = Number((/\/(\d+)\s*$/.exec(res.headers.get('content-range') || '') || [])[1]) || null;
+      if (res.status === 416 && have && whole === have) break; // the part file is already complete
+      if (!res.ok) {
+        const e = new HttpError(res.status, job.source.url);
+        if (res.status >= 400 && res.status < 500 && ![408, 416, 429].includes(res.status)) e.fatal = true;
+        if (res.status === 416) have = 0; // the part does not fit the file: start over
+        throw e;
+      }
+      if (have && res.status !== 206) have = 0; // Range ignored: the whole file comes again
+      const length = Number(res.headers.get('content-length')) || null;
+      total = res.status === 206 ? (whole || (length && have + length)) : length;
+      fh = await fsp.open(part, have ? 'a' : 'w');
+      report(true);
+      const reader = res.body.getReader();
+      for (;;) {
+        arm();
+        const { value, done } = await reader.read();
+        if (done) break;
+        await fh.write(value);
+        have += value.length;
+        sessionBytes += value.length;
+        report();
+      }
+      if (total && have < total) throw new Error(`Connection closed at ${have} of ${total} bytes`);
+      break;
+    } catch (e) {
+      if (signal?.aborted || e.fatal || attempt >= attempts) throw e;
+      retries++;
+      await new Promise(r => setTimeout(r, Math.min(retryDelayMs * 2 ** (attempt - 1), 15000)));
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      await fh?.close();
+    }
+  }
+  await fsp.rename(part, file);
+  total = have;
+  report(true);
+  const stats = { downloadMs: Date.now() - started, bytes: have, retries, maxConnections: 1, peakConnections: 1, finalConnections: 1 };
+  return { streams: [{ kind: 'video', file }], extraSubs: [], duration: null, direct: true, stats };
 }
 
 async function fetchSubtitle(s, signal) {

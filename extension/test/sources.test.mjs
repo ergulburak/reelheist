@@ -85,3 +85,10 @@ test('qualities and audio tracks', () => {
   assert.deepStrictEqual(audioTracks(master, null).map(a => a.name), ['Türkçe', 'İngilizce']);
   assert.strictEqual(formatDuration(6540), '1 sa 49 dk');
 });
+
+test('a file source shows its picture height when the helper knows it', async () => {
+  const sources = [{ url: 'https://p.test/film.mp4', kind: 'file' }];
+  const list = await analyzeSources(sources, async () => ({ type: 'file', duration: 5915, height: 480, width: 852, variants: [], audios: [], subtitles: [] }),
+    { fileLabel: 'MP4 file', units: { h: 'h', m: 'min' } });
+  assert.match(list[0].label, /^480p · MP4 file · /);
+});

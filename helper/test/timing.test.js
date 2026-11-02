@@ -195,6 +195,8 @@ test('remote mp4 duration is probed', { skip: !canRun }, async () => {
     const p = await probe({ kind: 'file', url: `${base}/clip.mp4` });
     assert.strictEqual(p.type, 'file');
     assert.ok(Math.abs(p.duration - 3) < 0.3, `duration ${p.duration}`);
+    // The picture size goes to the popup ("120p · MP4 file"): a low quality is visible before the download.
+    assert.deepStrictEqual([p.width, p.height], [160, 120]);
     const missing = await probe({ kind: 'file', url: `${base}/missing` });
     assert.strictEqual(missing.duration, null);
     // The page's Referer goes with the request.
