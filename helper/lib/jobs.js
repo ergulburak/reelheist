@@ -12,6 +12,7 @@ const { mux, findFfmpeg, probeStreams, checkOutput, embedSubtitles } = require('
 const ytdlp = require('./ytdlp');
 const { toCoded, CodedError, CODES } = require('./errors');
 const notify = require('./notify');
+const { jobPlaylists } = require('./job-playlists');
 
 const NOTIFY_MODES = ['all', 'errors', 'off'];
 const RESOLVE_STEPS = ['page', 'video'];
@@ -33,19 +34,6 @@ function cleanEmbed(e) {
   return { lang: typeof e.lang === 'string' ? e.lang.slice(0, 16) : '', keepSrt: e.keepSrt !== false };
 }
 
-// Keep only string playlists, at most ~2 MB in total.
-function cleanPlaylists(p) {
-  if (!p || typeof p !== 'object') return null;
-  const out = {};
-  let size = 0;
-  for (const [k, v] of Object.entries(p)) {
-    if (typeof v !== 'string' || !v.startsWith('#EXTM3U')) continue;
-    size += v.length;
-    if (size > 2e6) break;
-    out[k] = v;
-  }
-  return Object.keys(out).length ? out : null;
-}
 
 class Queue {
   constructor({ log = () => {}, notify: notifier } = {}) {
@@ -193,13 +181,14 @@ class Queue {
       includeHlsSubtitles: input.includeHlsSubtitles !== false,
       subtitlesOnly: !!input.subtitlesOnly,
       embedSubs: cleanEmbed(input.embedSubs),
-      playlists: cleanPlaylists(input.playlists),
+      playlists: null, // set below: the choice needs source, quality and audio
       maxSegments: input.maxSegments || null,
       outDir: input.outDir || null,
       names: buildNames(input.meta),
       progress: null,
       output: null,
     };
+    job.playlists = jobPlaylists(input.playlists, job);
     // Same output already waiting? Replace it instead of downloading twice.
     const dup = this.jobs.find(j => j.state === 'queued' && j.names.folder === job.names.folder && j.names.base === job.names.base);
     if (dup) this.jobs.splice(this.jobs.indexOf(dup), 1);
@@ -281,7 +270,7 @@ class Queue {
     const j = this.resolvingJob(id);
     if (typeof source?.url !== 'string' || !source.url) throw new CodedError('bad_request', 'source.url is required');
     j.source = { kind: source.kind || 'hls', url: source.url, headers: source.headers || {} };
-    j.playlists = cleanPlaylists(playlists);
+    j.playlists = jobPlaylists(playlists, j);
     j.subtitles = (subtitles || []).map(s => ({
       url: s.url, lang: s.lang || '', label: s.label || '', headers: s.headers || {}, hls: !!s.hls,
     }));
@@ -385,7 +374,7 @@ class Queue {
     const wasPaused = j.state === 'paused' && !refresh?.source?.url;
     if (refresh?.source?.url) {
       j.source = { ...j.source, ...refresh.source };
-      j.playlists = cleanPlaylists(refresh.playlists);
+      j.playlists = jobPlaylists(refresh.playlists, j);
       // New URLs mean new segments: drop what was downloaded with the old ones.
       await this.cleanWork(j);
     }

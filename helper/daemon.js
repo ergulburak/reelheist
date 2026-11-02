@@ -18,6 +18,7 @@ const { checkExists, resolveInside } = require('./lib/exists');
 const { startGuideServer } = require('./lib/guide-server');
 const { createUpdateService, applyUpdate } = require('./lib/update');
 const { pickFolder } = require('./lib/pick-folder');
+const { readBody } = require('./lib/body');
 const releaseConfig = require('./release.json');
 
 const VERSION = require('./package.json').version;
@@ -43,23 +44,6 @@ function send(res, status, body) {
     'Cache-Control': 'no-store',
   });
   res.end(data);
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', c => {
-      size += c.length;
-      if (size > 2 * 1024 * 1024) { reject(new Error('body too large')); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on('end', () => {
-      const s = Buffer.concat(chunks).toString('utf8');
-      try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); }
-    });
-    req.on('error', reject);
-  });
 }
 
 function openInExplorer(file, select) {
