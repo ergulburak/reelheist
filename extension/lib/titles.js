@@ -91,6 +91,26 @@ export function cleanName(s, pack = null) {
   return t.replace(/\s+/g, ' ').trim();
 }
 
+// Titles often carry the site name: "Film (2006) - SiteName" or "SiteName | Film".
+// A first or last title part that is the site's own host name goes, without a site pack.
+// Parts are split at " - ", " | " and similar with spaces around, so "Dune: Part Two" stays whole.
+const norm = s => s.toLocaleLowerCase('tr').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+export function stripSiteName(title, url) {
+  let host = '';
+  try { host = new URL(url).hostname; } catch { return title; }
+  const labels = host.split('.').filter(l => l !== 'www' && l.length >= 4).map(norm);
+  if (!labels.length) return title;
+  const isSite = part => {
+    const n = norm(part);
+    return !!n && labels.some(l => n === l || (l.length >= 6 && n.includes(l)));
+  };
+  // Odd items are the separators themselves: the rest of the title keeps its own.
+  const parts = String(title || '').split(/(\s+[-–—|·•»]\s+)/);
+  if (parts.length > 1 && isSite(parts[parts.length - 1])) parts.splice(-2);
+  if (parts.length > 1 && isSite(parts[0])) parts.splice(0, 2);
+  return parts.join('');
+}
+
 function slugToName(slug) {
   return slug
     .replace(/-(\d{4})$/, '')
@@ -131,7 +151,7 @@ export function parsePage(info, pack = null) {
   const { url = '', title = '', ogTitle = '', h1 = '' } = info || {};
   const text = `${ogTitle} ${title} ${h1}`;
   const ep = parseEpisode(url, text, pack);
-  let name = cleanName(ogTitle, pack) || cleanName(title, pack);
+  let name = cleanName(stripSiteName(ogTitle, url), pack) || cleanName(stripSiteName(title, url), pack);
   if (ep) {
     // The URL slug is a reliable fallback for the series name.
     const m = /\/(?:series|tv|show)\/([^/]+)\//i.exec(url);

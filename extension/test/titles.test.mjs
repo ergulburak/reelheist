@@ -140,3 +140,24 @@ test('flat addresses share one series key with and without a season', () => {
   ], flat);
   assert.deepStrictEqual(eps.map(e => `${e.season}x${e.episode}`), ['1x1', '1x12', '2x1']);
 });
+
+test('the site name is dropped from the film name, also without a site pack', () => {
+  const r = parsePage({
+    url: 'https://animeexample.test/titles/9040/toki-wo-kakeru-shoujo',
+    title: 'Toki wo Kakeru Shoujo (2006) - AnimeExample',
+    ogTitle: 'Toki wo Kakeru Shoujo (2006) - AnimeExample',
+  });
+  assert.strictEqual(r.name, 'Toki wo Kakeru Shoujo');
+  assert.strictEqual(r.year, 2006);
+});
+
+test('a leading site name and a site name with extra words go too', () => {
+  assert.strictEqual(parsePage({ url: 'https://www.film-site.example/x/', title: 'Film Site | The Departed' }).name, 'The Departed');
+  assert.strictEqual(parsePage({ url: 'https://filmsite.example/x/', title: 'The Departed – FilmSite HD Film' }).name, 'The Departed');
+});
+
+test('a film whose only title part looks like the site keeps its name', () => {
+  assert.strictEqual(parsePage({ url: 'https://dune.example/film/', title: 'Dune' }).name, 'Dune');
+  // A colon inside the title is not a separator.
+  assert.strictEqual(parsePage({ url: 'https://dune.example/film/', title: 'Dune: Part Two - dune.example' }).name, 'Dune: Part Two');
+});
