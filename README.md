@@ -18,6 +18,12 @@
 
 ---
 
+## What's new in 0.4.3
+
+- **Long films with many playlists:** the helper refused requests over 2 MB, so the popup skipped such a video without a word. It now takes them, and a job keeps exactly the playlists its download reads (before, the chosen quality could be cut off).
+- **Direct MP4 files:** the file goes to disk piece by piece with progress, speed and remaining time; pause and a dropped connection continue where they stopped. The popup shows the picture height ("480p · MP4 file"), so a low quality is visible before the download.
+- **File names:** the site name in the page title ("Film (2006) - SiteName") no longer goes into the name, also on sites without a site pack.
+
 ## What's new in 0.4.2
 
 - **Right film on single-page sites:** some sites change the film without loading a new page. ReelHeist kept the previous film's video then and could download it under the new film's name, with the old file size. Now only the video of the page you see is offered; the open download panel closes when the page changes.
@@ -74,7 +80,7 @@
 
 ## Installation (Windows)
 
-1. Download **`ReelHeist-Setup-0.4.2.exe`** from the [GitHub Releases](https://github.com/ergulburak/reelheist/releases) page and run it.
+1. Download **`ReelHeist-Setup-0.4.3.exe`** from the [GitHub Releases](https://github.com/ergulburak/reelheist/releases) page and run it.
    - **Windows SmartScreen notice:** Because the installer is not signed with a commercial code-signing certificate yet, Windows may display *"Windows protected your PC"*. Click **More info** → **Run anyway**.
 2. Choose your language and complete the setup wizard. No administrator privileges are required (installs under `%LOCALAPPDATA%\ReelHeist`).
 3. At the end of setup, the **Guided Extension Setup** page opens automatically in your browser:

@@ -20,6 +20,12 @@
 
 ---
 
+## 0.4.3 sürümündeki yenilikler
+
+- **Çok sayıda playlist'i olan uzun filmler:** yardımcı program 2 MB'tan büyük istekleri reddediyordu; popup böyle bir videoyu sessizce atlıyordu. Artık kabul ediyor ve bir iş yalnızca indirmenin okuduğu playlist'leri tutuyor (önceden seçilen kalite kesilip atılabiliyordu).
+- **Doğrudan MP4 dosyaları:** dosya parça parça diske yazılır; ilerleme, hız ve kalan süre görünür; duraklatma ve kopan bağlantı kaldığı yerden devam eder. Popup çözünürlüğü gösterir ("480p · MP4 dosyası"), böylece düşük kalite indirmeden önce görünür.
+- **Dosya adları:** sayfa başlığındaki site adı ("Film (2006) - SiteAdı") artık ada girmez; site paketi olmayan sitelerde de.
+
 ## 0.4.2 sürümündeki yenilikler
 
 - **Tek sayfalı sitelerde doğru film:** bazı siteler filmi yeni sayfa yüklemeden değiştirir. ReelHeist bu durumda önceki filmin videosunu tutuyordu; yeni filmin adıyla ve eski dosya boyutuyla indirebiliyordu. Artık yalnızca gördüğünüz sayfanın videosu sunulur; sayfa değişince açık indirme paneli kapanır.
@@ -76,7 +82,7 @@
 
 ## Kurulum (Windows)
 
-1. [GitHub Releases](https://github.com/ergulburak/reelheist/releases) sayfasından **`ReelHeist-Setup-0.4.2.exe`** dosyasını indirip çalıştırın.
+1. [GitHub Releases](https://github.com/ergulburak/reelheist/releases) sayfasından **`ReelHeist-Setup-0.4.3.exe`** dosyasını indirip çalıştırın.
    - **Windows SmartScreen uyarısı:** Kurulum programı henüz ücretli bir sertifikayla imzalanmadığı için Windows *"Bilgisayarınız korundu"* uyarısı gösterebilir. **Ek bilgi** → **Yine de çalıştır** seçeneğine tıklayın.
 2. Dilinizi seçin ve kurulumu tamamlayın. Yönetici izni gerekmez (`%LOCALAPPDATA%\ReelHeist` altına kurulur).
 3. Kurulum sonunda tarayıcınızda **Rehberli Eklenti Kurulum** sayfası otomatik olarak açılır:
