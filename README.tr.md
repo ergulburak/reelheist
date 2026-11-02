@@ -20,6 +20,11 @@
 
 ---
 
+## 0.4.2 sürümündeki yenilikler
+
+- **Tek sayfalı sitelerde doğru film:** bazı siteler filmi yeni sayfa yüklemeden değiştirir. ReelHeist bu durumda önceki filmin videosunu tutuyordu; yeni filmin adıyla ve eski dosya boyutuyla indirebiliyordu. Artık yalnızca gördüğünüz sayfanın videosu sunulur; sayfa değişince açık indirme paneli kapanır.
+- **Site paketleri:** bir paket bölüm adreslerinde sezonu atlayabilir (ilk sezon); sezon kutusu bölümleri listeleyen dizi sayfalarında da görünür.
+
 ## 0.4.1 sürümündeki yenilikler
 
 - **Diziyi takip et, dört küçük düzeltme:** tek yeni bölüm tekil olarak bildirilir; bölüm listesi olmayan sayfada "Takip et" bunu söyler; "Şimdi kontrol et" süren bir sezon aramasını beklediğini bildirir; 6 saatlik kontrol yalnızca takip edilen dizi varken çalışır.
@@ -71,7 +76,7 @@
 
 ## Kurulum (Windows)
 
-1. [GitHub Releases](https://github.com/ergulburak/reelheist/releases) sayfasından **`ReelHeist-Setup-0.4.1.exe`** dosyasını indirip çalıştırın.
+1. [GitHub Releases](https://github.com/ergulburak/reelheist/releases) sayfasından **`ReelHeist-Setup-0.4.2.exe`** dosyasını indirip çalıştırın.
    - **Windows SmartScreen uyarısı:** Kurulum programı henüz ücretli bir sertifikayla imzalanmadığı için Windows *"Bilgisayarınız korundu"* uyarısı gösterebilir. **Ek bilgi** → **Yine de çalıştır** seçeneğine tıklayın.
 2. Dilinizi seçin ve kurulumu tamamlayın. Yönetici izni gerekmez (`%LOCALAPPDATA%\ReelHeist` altına kurulur).
 3. Kurulum sonunda tarayıcınızda **Rehberli Eklenti Kurulum** sayfası otomatik olarak açılır:
