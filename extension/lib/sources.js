@@ -28,7 +28,15 @@ export async function analyzeSources(sources, probe, opts = {}) {
     for (const a of r.probe.audios) if (a.url) children.add(a.url);
     for (const t of r.probe.subtitles) if (t.url) children.add(t.url);
   }
-  const list = results.filter(r => r.probe && !children.has(r.source.url) && !children.has(r.probe.url || ''));
+  // Some servers write new rendition addresses into every copy of the master: the playlists the
+  // player asked for are then not in the copy that was probed. A media playlist on the host of a
+  // master, with the length of that master, is one of its renditions.
+  const hostOf = u => { try { return new URL(u).host; } catch { return ''; } };
+  const masters = results.filter(r => r.probe?.type === 'master' && r.probe.duration);
+  const rendition = r => r.probe.type === 'media' && r.probe.duration && masters.some(m =>
+    hostOf(m.source.url) === hostOf(r.source.url)
+    && Math.abs(m.probe.duration - r.probe.duration) <= m.probe.duration * 0.01);
+  const list = results.filter(r => r.probe && !children.has(r.source.url) && !children.has(r.probe.url || '') && !rendition(r));
   const short = r => !!(opts.minDuration && r.probe.duration && r.probe.duration < opts.minDuration);
   // Known-short streams go last, even below a file of unknown length.
   list.sort((a, b) => short(a) - short(b) || (b.probe.duration || 0) - (a.probe.duration || 0));

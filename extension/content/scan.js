@@ -97,6 +97,14 @@
     return best;
   }
 
+  // Inside an <a> that goes to another address ("#" and "javascript:" links stay on the page).
+  function inLink(el) {
+    const a = el.closest('a[href]');
+    if (!a) return false;
+    const href = (a.getAttribute('href') || '').trim();
+    return href !== '' && !href.startsWith('#') && !/^javascript:/i.test(href);
+  }
+
   function trigger(player, force = false) {
     const lazyAttrs = Array.isArray(player?.lazySrcAttrs) && player.lazySrcAttrs.length ? player.lazySrcAttrs : DEFAULT_LAZY;
     const packSel = Array.isArray(player?.playSelectors) && player.playSelectors.length ? player.playSelectors.join(', ') : '';
@@ -128,6 +136,9 @@
         let found = [];
         try { found = document.querySelectorAll(sel); } catch { /* bad pack selector */ }
         for (const el of found) {
+          // A generic "play" match inside a link is a link to another page (a play icon in an
+          // episode list), not a player: a click there would leave the page.
+          if (sel === DEFAULT_PLAY && inLink(el)) continue;
           const r = el.getBoundingClientRect();
           if (targets.size < 5 && r.width > 10 && r.height > 10) targets.add(el);
         }

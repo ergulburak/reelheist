@@ -92,3 +92,29 @@ test('a file source shows its picture height when the helper knows it', async ()
     { fileLabel: 'MP4 file', units: { h: 'h', m: 'min' } });
   assert.match(list[0].label, /^480p · MP4 file · /);
 });
+
+test('renditions of a master whose addresses change on every read are hidden', async () => {
+  // The server writes new rendition addresses into each copy of the master: the playlists the
+  // player asked for are not the ones in the copy that was probed.
+  const m = {
+    type: 'master', url: 'https://p.test/stream.php?url=mm', duration: 7140,
+    variants: [{ url: 'https://p.test/stream.php?url=m7', height: 804, audioGroup: 'a' }],
+    audios: [{ url: 'https://p.test/stream.php?url=m1', name: 'Türkçe', lang: 'tr', groupId: 'a' }],
+    subtitles: [],
+  };
+  const media = (url, duration) => ({ type: 'media', url, duration, variants: [], audios: [], subtitles: [] });
+  const probes = {
+    'https://p.test/stream.php?url=mv': media('https://p.test/stream.php?url=mv', 7140.5),
+    [m.url]: m,
+    'https://p.test/stream.php?url=ma': media('https://p.test/stream.php?url=ma', 7139.2),
+    'https://p.test/other.m3u8': media('https://p.test/other.m3u8', 2500),
+    'https://ads.test/same-length.m3u8': media('https://ads.test/same-length.m3u8', 7140),
+  };
+  const sources = Object.keys(probes).map(url => ({ url, kind: 'hls' }));
+  const list = await analyzeSources(sources, async s => probes[s.url]);
+  assert.deepStrictEqual(list.map(r => r.source.url).sort(), [
+    'https://ads.test/same-length.m3u8', // another host: not a rendition
+    'https://p.test/other.m3u8', // another length: not a rendition
+    m.url,
+  ].sort());
+});
