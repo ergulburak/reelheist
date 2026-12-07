@@ -18,6 +18,11 @@
 
 ---
 
+## What's new in 0.4.4
+
+- **One video, not three:** some players write new addresses into the playlist on every read. The popup then listed the picture and audio parts of the same film as separate videos. Now it lists the film once.
+- **Season downloads stay on the episode:** on a site with play icons in its episode list, the hidden window that reads an episode could click such an icon and go to another episode. It no longer clicks play icons that are links.
+
 ## What's new in 0.4.3
 
 - **Long films with many playlists:** the helper refused requests over 2 MB, so the popup skipped such a video without a word. It now takes them, and a job keeps exactly the playlists its download reads (before, the chosen quality could be cut off).
@@ -80,7 +85,7 @@
 
 ## Installation (Windows)
 
-1. Download **`ReelHeist-Setup-0.4.3.exe`** from the [GitHub Releases](https://github.com/ergulburak/reelheist/releases) page and run it.
+1. Download **`ReelHeist-Setup-0.4.4.exe`** from the [GitHub Releases](https://github.com/ergulburak/reelheist/releases) page and run it.
    - **Windows SmartScreen notice:** Because the installer is not signed with a commercial code-signing certificate yet, Windows may display *"Windows protected your PC"*. Click **More info** → **Run anyway**.
 2. Choose your language and complete the setup wizard. No administrator privileges are required (installs under `%LOCALAPPDATA%\ReelHeist`).
 3. At the end of setup, the **Guided Extension Setup** page opens automatically in your browser:

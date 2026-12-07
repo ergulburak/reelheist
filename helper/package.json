@@ -1,6 +1,6 @@
 {
   "name": "reelheist-helper",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "ReelHeist yardımcı programı: HLS indirme ve ffmpeg ile MP4 birleştirme",
   "main": "daemon.js",

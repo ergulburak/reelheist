@@ -1,6 +1,6 @@
-; ReelHeist v0.4.3 Inno Setup Installer
+; ReelHeist v0.4.4 Inno Setup Installer
 #define MyAppName "ReelHeist"
-#define MyAppVersion "0.4.3"
+#define MyAppVersion "0.4.4"
 #define MyAppPublisher "ReelHeist"
 #define MyAppURL "https://github.com/ergulburak/reelheist"
 
